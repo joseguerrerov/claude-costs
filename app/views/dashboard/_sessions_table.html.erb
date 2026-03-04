@@ -1,0 +1,66 @@
+<table class="min-w-full divide-y divide-gray-200">
+  <thead class="bg-gray-50">
+    <tr>
+      <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+      <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">Repository</th>
+      <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">Branch</th>
+      <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">Model</th>
+      <th class="px-5 py-3 text-left text-xs font-medium text-gray-500 uppercase">Billing</th>
+      <th class="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase">Tokens</th>
+      <th class="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase">Duration</th>
+      <th class="px-5 py-3 text-right text-xs font-medium text-gray-500 uppercase">Cost</th>
+    </tr>
+  </thead>
+  <tbody class="divide-y divide-gray-100 bg-white">
+    <% sessions.each do |session| %>
+      <tr class="hover:bg-gray-50">
+        <td class="px-5 py-3 text-sm text-gray-600 whitespace-nowrap">
+          <%= session.started_at&.in_time_zone&.strftime("%b %d %H:%M") || "—" %>
+        </td>
+        <td class="px-5 py-3 text-sm text-gray-900 whitespace-nowrap">
+          <%= session.short_repository %>
+        </td>
+        <td class="px-5 py-3 text-sm text-gray-500 whitespace-nowrap max-w-48 truncate">
+          <%= session.branch || "—" %>
+        </td>
+        <td class="px-5 py-3 text-sm text-gray-500 whitespace-nowrap">
+          <% model_name = session.model.to_s.gsub(/^claude-/, "").gsub(/-\d{8}$/, "") %>
+          <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset
+            <%= case model_name
+                when /opus/ then 'bg-purple-50 text-purple-700 ring-purple-600/20'
+                when /sonnet/ then 'bg-blue-50 text-blue-700 ring-blue-600/20'
+                when /haiku/ then 'bg-green-50 text-green-700 ring-green-600/20'
+                else 'bg-gray-50 text-gray-700 ring-gray-600/20'
+                end %>">
+            <%= model_name %>
+          </span>
+        </td>
+        <td class="px-5 py-3 text-sm whitespace-nowrap">
+          <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset
+            <%= case session.billing_type
+                when 'vertex' then 'bg-amber-50 text-amber-700 ring-amber-600/20'
+                when 'bedrock' then 'bg-orange-50 text-orange-700 ring-orange-600/20'
+                when 'claude' then 'bg-teal-50 text-teal-700 ring-teal-600/20'
+                else 'bg-gray-50 text-gray-500 ring-gray-600/20'
+                end %>">
+            <%= session.billing_type&.capitalize || "Unknown" %>
+          </span>
+        </td>
+        <td class="px-5 py-3 text-sm text-gray-600 text-right whitespace-nowrap">
+          <%= format_tokens(session.input_tokens.to_i + session.output_tokens.to_i) %>
+        </td>
+        <td class="px-5 py-3 text-sm text-gray-600 text-right whitespace-nowrap">
+          <%= session.duration_display %>
+        </td>
+        <td class="px-5 py-3 text-sm font-semibold text-right whitespace-nowrap <%= session.cost_estimated? ? 'text-gray-500' : 'text-gray-900' %>" title="<%= session.cost_estimated? ? 'Estimated from token counts' : 'Actual cost' %>">
+          <%= format_cost(session.cost_usd || session.computed_cost, estimated: session.cost_estimated?) %>
+        </td>
+      </tr>
+    <% end %>
+    <% if sessions.empty? %>
+      <tr>
+        <td colspan="8" class="px-5 py-8 text-center text-sm text-gray-400">No sessions recorded</td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

@@ -1,0 +1,80 @@
+<div class="space-y-8">
+  <div class="flex items-end justify-between">
+    <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
+    <%= render "date_filter" %>
+  </div>
+
+  <!-- Summary cards -->
+  <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
+    <div class="rounded-lg bg-white px-5 py-4 shadow-sm ring-1 ring-gray-900/5">
+      <p class="text-sm text-gray-500">Total cost</p>
+      <p class="mt-1 text-3xl font-semibold text-gray-900"><%= format_cost(@total_cost, estimated: @has_estimates) %></p>
+    </div>
+    <div class="rounded-lg bg-white px-5 py-4 shadow-sm ring-1 ring-gray-900/5">
+      <p class="text-sm text-gray-500">Sessions</p>
+      <p class="mt-1 text-3xl font-semibold text-gray-900"><%= @total_sessions %></p>
+    </div>
+    <div class="rounded-lg bg-white px-5 py-4 shadow-sm ring-1 ring-gray-900/5">
+      <p class="text-sm text-gray-500">Repositories</p>
+      <p class="mt-1 text-3xl font-semibold text-gray-900"><%= @repository_summary.size %></p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+    <!-- Cost by repository -->
+    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-900/5">
+      <div class="px-5 py-4 border-b border-gray-100">
+        <h2 class="text-base font-semibold text-gray-900">Cost by repository</h2>
+      </div>
+      <div class="divide-y divide-gray-100">
+        <% @repository_summary.each do |repo, data| %>
+          <div class="flex items-center justify-between px-5 py-3">
+            <div>
+              <%= link_to repo.split("/").last(2).join("/"),
+                    dashboard_repository_path(repository: repo),
+                    class: "text-sm font-medium text-indigo-600 hover:text-indigo-500" %>
+              <p class="text-xs text-gray-500"><%= data[:count] %> sessions</p>
+            </div>
+            <span class="text-sm font-semibold text-gray-900"><%= format_cost(data[:cost], estimated: @has_estimates) %></span>
+          </div>
+        <% end %>
+        <% if @repository_summary.empty? %>
+          <p class="px-5 py-8 text-center text-sm text-gray-400">No data yet</p>
+        <% end %>
+      </div>
+    </div>
+
+    <!-- Daily cost -->
+    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-900/5">
+      <div class="px-5 py-4 border-b border-gray-100">
+        <h2 class="text-base font-semibold text-gray-900">Daily cost</h2>
+      </div>
+      <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto">
+        <% @daily_summary.each do |date, cost| %>
+          <div class="flex items-center justify-between px-5 py-3">
+            <span class="text-sm text-gray-600"><%= date&.strftime("%b %d, %Y") || "Unknown" %></span>
+            <div class="flex items-center gap-3">
+              <div class="w-32 bg-gray-100 rounded-full h-2">
+                <% max_cost = @daily_summary.map(&:last).max %>
+                <% width = max_cost > 0 ? (cost / max_cost * 100) : 0 %>
+                <div class="bg-indigo-500 h-2 rounded-full" style="width: <%= width %>%"></div>
+              </div>
+              <span class="text-sm font-semibold text-gray-900 w-20 text-right"><%= format_cost(cost, estimated: @has_estimates) %></span>
+            </div>
+          </div>
+        <% end %>
+        <% if @daily_summary.empty? %>
+          <p class="px-5 py-8 text-center text-sm text-gray-400">No data yet</p>
+        <% end %>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent sessions -->
+  <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-900/5">
+    <div class="px-5 py-4 border-b border-gray-100">
+      <h2 class="text-base font-semibold text-gray-900">Recent sessions</h2>
+    </div>
+    <%= render "sessions_table", sessions: @recent_sessions %>
+  </div>
+</div>

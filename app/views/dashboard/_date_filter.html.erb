@@ -1,0 +1,33 @@
+<%= form_with url: request.path, method: :get, data: { turbo_frame: "_top" }, class: "flex items-end gap-3 flex-wrap" do |f| %>
+  <% if @repositories.present? %>
+    <div>
+      <label for="repository" class="block text-xs text-gray-500">Repository</label>
+      <select name="repository" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+        <option value="">All repositories</option>
+        <% @repositories.each do |repo| %>
+          <option value="<%= repo %>" <%= "selected" if @repository == repo %>><%= repo.split("/").last(2).join("/") %></option>
+        <% end %>
+      </select>
+    </div>
+  <% end %>
+  <div>
+    <label for="billing_type" class="block text-xs text-gray-500">Billing</label>
+    <select name="billing_type" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+      <option value="">All</option>
+      <% Session::BILLING_TYPES.each do |bt| %>
+        <option value="<%= bt %>" <%= "selected" if @billing_type == bt %>><%= bt.capitalize %></option>
+      <% end %>
+    </select>
+  </div>
+  <div>
+    <label for="from" class="block text-xs text-gray-500">From</label>
+    <input type="date" name="from" value="<%= @from %>" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+  </div>
+  <div>
+    <label for="to" class="block text-xs text-gray-500">To</label>
+    <input type="date" name="to" value="<%= @to %>" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+  </div>
+  <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
+    Filter
+  </button>
+<% end %>

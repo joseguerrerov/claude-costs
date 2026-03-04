@@ -1,0 +1,121 @@
+#!/usr/bin/env ruby
+# Backfill sessions from existing Claude Code transcript files.
+# Usage: bin/rails runner bin/backfill
+
+require "json"
+
+CLAUDE_DIR = File.expand_path("~/.claude/projects")
+
+unless Dir.exist?(CLAUDE_DIR)
+  puts "No Claude projects directory found at #{CLAUDE_DIR}"
+  exit 0
+end
+
+# Map project directory names back to repo paths
+# e.g. "-Users-jose-Documents-aha-aha-app" -> "aha/aha-app"
+def repo_from_project_dir(dir_name)
+  parts = dir_name.gsub(/^-/, "").split("-")
+  # Reconstruct path and take last 2 components
+  path = "/" + parts.join("/")
+  path.split("/").last(2).join("/")
+end
+
+count = 0
+skipped = 0
+
+Dir.glob(File.join(CLAUDE_DIR, "*")).each do |project_dir|
+  next unless File.directory?(project_dir)
+
+  project_name = File.basename(project_dir)
+  repository = repo_from_project_dir(project_name)
+
+  Dir.glob(File.join(project_dir, "*.jsonl")).each do |transcript_path|
+    session_id = File.basename(transcript_path, ".jsonl")
+
+    if Session.exists?(session_id: session_id)
+      skipped += 1
+      next
+    end
+
+    model_usage = {}
+    branch = nil
+    first_ts = nil
+    last_ts = nil
+    total_duration_ms = 0
+    billing_type = "unknown"
+
+    File.foreach(transcript_path) do |line|
+      entry = JSON.parse(line) rescue next
+
+      branch ||= entry["gitBranch"]
+
+      ts = entry["timestamp"]
+      if ts
+        first_ts ||= ts
+        last_ts = ts
+      end
+
+      req_id = entry["requestId"].to_s
+      if billing_type == "unknown" && !req_id.empty?
+        billing_type = if req_id.include?("vrtx")
+          "vertex"
+        elsif req_id.include?("bedrock")
+          "bedrock"
+        else
+          "claude"
+        end
+      end
+
+      if entry["subtype"] == "turn_duration"
+        total_duration_ms += entry.fetch("durationMs", 0)
+      end
+
+      msg = entry["message"]
+      next unless msg.is_a?(Hash)
+
+      usage = msg["usage"]
+      model = msg["model"]
+      next unless usage && model
+
+      model_usage[model] ||= { input: 0, output: 0, cache_read: 0, cache_creation: 0 }
+      m = model_usage[model]
+      m[:input] += usage.fetch("input_tokens", 0)
+      m[:output] += usage.fetch("output_tokens", 0)
+      m[:cache_read] += usage.fetch("cache_read_input_tokens", 0)
+      m[:cache_creation] += usage.fetch("cache_creation_input_tokens", 0)
+    end
+
+    next if model_usage.empty?
+
+    dominant_model = model_usage.max_by { |_, v| v[:output] }.first
+
+    totals = model_usage.values.each_with_object({ input: 0, output: 0, cache_read: 0, cache_creation: 0 }) do |v, t|
+      t[:input] += v[:input]
+      t[:output] += v[:output]
+      t[:cache_read] += v[:cache_read]
+      t[:cache_creation] += v[:cache_creation]
+    end
+
+    session = Session.new(
+      session_id: session_id,
+      repository: repository,
+      branch: branch,
+      model: dominant_model,
+      input_tokens: totals[:input],
+      output_tokens: totals[:output],
+      cache_read_tokens: totals[:cache_read],
+      cache_creation_tokens: totals[:cache_creation],
+      duration_seconds: total_duration_ms / 1000,
+      started_at: first_ts ? Time.parse(first_ts) : nil,
+      billing_type: billing_type
+    )
+    session.cost_usd = session.computed_cost
+    session.save!
+    count += 1
+    puts "  Imported #{session_id} (#{repository}, #{dominant_model}, $#{'%.4f' % session.cost_usd})"
+  rescue => e
+    puts "  Error processing #{transcript_path}: #{e.message}"
+  end
+end
+
+puts "\nDone. Imported #{count} sessions, skipped #{skipped} existing."
